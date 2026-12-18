@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CekHarga - Aplikasi Scan Barcode Toko</title>
+
+    <!-- PWA Manifest, Theme & Ikon Aplikasi (icon.png) -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="icon.png">
+    <meta name="theme-color" content="#059669">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CekHarga">
+    <link rel="apple-touch-icon" href="icon.png">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Library HTML5-QRCode untuk Scan Barcode Batang & QR -->
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+    <!-- Konfigurasi Tailwind -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 10px 30px -10px rgba(0, 0, 0, 0.08)',
+                        'float': '0 20px 40px -15px rgba(16, 185, 129, 0.35)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #f4f7f6;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Mempercantik container kamera html5-qrcode */
+        #reader {
+            border: none !important;
+            border-radius: 1.25rem;
+            overflow: hidden;
+            background: #0f172a;
+        }
+        #reader video {
+            object-fit: cover !important;
+            border-radius: 1.25rem;
+        }
+        #reader__dashboard_section_csr span, 
+        #reader__dashboard_section_swaplink {
+            display: none !important;
+        }
+
+        /* Efek animasi scan line */
+        @keyframes scanMove {
+            0% { top: 10%; opacity: 0.2; }
+            50% { top: 85%; opacity: 1; }
+            100% { top: 10%; opacity: 0.2; }
+        }
+        .scan-line {
+            animation: scanMove 2.2s ease-in-out infinite;
+        }
+
+        /* Transisi blur untuk harga modal */
+        .privacy-blur {
+            filter: blur(7px);
+            user-select: none;
+            transition: filter 0.2s ease;
+        }
+        .privacy-clear {
+            filter: blur(0px);
+            transition: filter 0.2s ease;
+        }
+
+        /* Animasi modal & tab */
+        .fade-in {
+            animation: fadeIn 0.22s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Hide scrollbar pada list */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Container Utama (Mobile-First, Terpusat di Desktop) -->
+    <div class="w-full max-w-md mx-auto min-h-screen bg-[#f8fafc] flex flex-col relative shadow-2xl sm:my-0 sm:min-h-screen">
+
+        <!-- Header Atas -->
+        <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-sm">
+                    <!-- Icon Barcode SVG -->
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight text-slate-900">CekHarga</h1>
+                    <p class="text-[11px] font-medium text-slate-500" id="headerCount">0 barang tersimpan</p>
+                </div>
+            </div>
+            
+            <!-- Tombol Cepat Suara Beep -->
+            <button id="toggleSoundBtn" onclick="toggleSound()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition active:scale-95" title="Suara Beep">
+                <svg id="soundOnIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+                <svg id="soundOffIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                </svg>
+            </button>
+        </header>
+
+        <!-- Area Konten Utama -->
+        <main class="flex-1 px-5 pt-5 pb-28 overflow-y-auto no-scrollbar">
+
+            <!-- ================= TAB 1: SCAN BARCODE ================= -->
+            <section id="tab-scan" class="fade-in space-y-5">
+                
+                <!-- Kolom Pencarian / Input Manual -->
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                    <input 
+                        type="text" 
+                        id="manualSearchInput" 
+                        placeholder="Ketik nama barang atau kode barcode..."
+                        class="w-full pl-11 pr-20 py-3.5 bg-white border border-slate-200 rounded-2xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 shadow-sm transition"
+                        autocomplete="off"
+                    >
+                    <button 
+                        onclick="handleManualLookup()" 
+                        class="absolute inset-y-1.5 right-1.5 px-3.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition active:scale-95">
+                        Cek
+                    </button>
+                    <!-- Dropdown hasil saran cepat -->
+                    <div id="searchSuggestions" class="hidden absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-xl border border-slate-100 z-20 max-h-60 overflow-y-auto divide-y divide-slate-50"></div>
+                </div>
+
+                <!-- Area Kamera Scanner -->
+                <div class="bg-white p-3.5 rounded-3xl shadow-soft border border-slate-100">
+                    <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+                        <!-- Element HTML5 QR Code -->
+                        <div id="reader" class="w-full h-full"></div>
+
+                        <!-- Placeholder saat kamera belum menyala -->
+                        <div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-slate-900 text-white">
+                            <div class="w-14 h-14 rounded-2xl bg-slate-800 flex items-center justify-center mb-3 text-emerald-400">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                            </div>
+                            <p class="font-semibold text-sm">Kamera Siap Memindai</p>
+                            <p class="text-xs text-slate-400 mt-1">Arahkan barcode batang (EAN-13, Code-128, dll) ke dalam kotak</p>
+                        </div>
+
+                        <!-- Garis Laser Visual saat kamera aktif -->
+                        <div id="scanOverlay" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center">
+                            <div class="w-4/5 h-1/2 border-2 border-emerald-400/70 rounded-xl relative">
+                                <div class="scan-line absolute left-2 right-2 h-0.5 bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Kontrol Kamera -->
+                    <div class="mt-3.5 flex gap-2.5">
+                        <button id="startScanBtn" onclick="startScanner()" class="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-2xl shadow-sm transition active:scale-[0.98] flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            Mulai Kamera
+                        </button>
+                        <button id="stopScanBtn" onclick="stopScanner()" class="hidden flex-1 py-3 px-4 bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-sm rounded-2xl transition active:scale-[0.98] flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                            </svg>
+                            Stop Kamera
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Card Info / Tips Cepat -->
+                <div class="bg-emerald-50/70 border border-emerald-100 rounded-2xl p-4 flex items-start gap-3">
+                    <div class="p-1.5 bg-white rounded-lg text-emerald-600 shadow-sm shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <div class="text-xs text-slate-600 leading-relaxed">
+                        <span class="font-semibold text-slate-800">Tips Cepat:</span> Anda bisa mencoba mengetik <button onclick="quickDemo('8998866200304')" class="font-bold text-emerald-700 underline">Indomie</button> atau <button onclick="quickDemo('8886008101053')" class="font-bold text-emerald-700 underline">Aqua 600ml</button> untuk melihat tampilan hasil cek harga.
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ================= TAB 2: DAFTAR BARANG ================= -->
+            <section id="tab-list" class="hidden fade-in space-y-4">
+                
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-lg text-slate-900">Daftar Barang</h2>
+                    <div class="flex gap-1.5">
+                        <!-- Tombol Export CSV -->
+                        <button onclick="exportCSV()" class="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition active:scale-95">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Backup
+                        </button>
+                        <!-- Tombol Import CSV -->
+                        <label class="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                            </svg>
+                            Restore
+                            <input type="file" accept=".csv" class="hidden" onchange="importCSV(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Pencarian List -->
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                    <input 
+                        type="text" 
+                        id="listSearchInput" 
+                        oninput="renderProductList()"
+                        placeholder="Cari di daftar barang..."
+                        class="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 shadow-sm"
+                    >
+                </div>
+
+                <!-- Container List Barang -->
+                <div id="productListContainer" class="space-y-2.5 pb-4">
+                    <!-- Dirender via JS -->
+                </div>
+
+            </section>
+
+            <!-- ================= TAB 3: TAMBAH / EDIT BARANG ================= -->
+            <section id="tab-form" class="hidden fade-in space-y-5">
+                <div class="flex items-center justify-between">
+                    <h2 id="formTitle" class="font-bold text-lg text-slate-900">Tambah Barang Baru</h2>
+                    <button id="cancelEditBtn" onclick="resetForm()" class="hidden text-xs font-semibold text-rose-600 hover:underline">Batal Edit</button>
+                </div>
+
+                <form id="productForm" onsubmit="saveProduct(event)" class="bg-white p-5 rounded-3xl shadow-soft border border-slate-100 space-y-4">
+                    
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Kode Barcode</label>
+                        <div class="flex gap-2">
+                            <input 
+                                type="text" 
+                                id="inputBarcode" 
+                                required 
+                                placeholder="Contoh: 8998866200304"
+                                class="flex-1 min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-mono font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 focus:bg-white transition"
+                            >
+                            <button type="button" onclick="openFormScanner()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0" title="Scan Barcode dengan Kamera">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
+                                </svg>
+                                Scan
+                            </button>
+                            <button type="button" onclick="generateRandomBarcode()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl text-xs font-semibold transition shrink-0" title="Buat Kode Otomatis">
+                                Acak
+                            </button>
+                        </div>
+                        <!-- Banner notifikasi jika barcode hasil scan sudah ada -->
+                        <div id="existingBarcodeBanner" class="hidden mt-2.5 p-3 bg-amber-50 border border-amber-200/80 rounded-2xl flex items-center justify-between gap-2 fade-in">
+                            <div class="text-xs text-amber-800 leading-snug">
+                                <span class="font-bold">Barcode sudah terdaftar:</span> <span id="existingBannerName" class="font-semibold"></span>
+                            </div>
+                            <button type="button" onclick="loadExistingFromBanner()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-xl shrink-0 transition active:scale-95">
+                                Muat Data
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Nama Barang</label>
+                        <input 
+                            type="text" 
+                            id="inputName" 
+                            required 
+                            placeholder="Contoh: Indomie Goreng Original"
+                            class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 focus:bg-white transition"
+                        >
+                    </div>
+
+                    <!-- Toggle Mode Input Modal: Satuan vs Per Dus -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Cara Hitung Harga Modal</label>
+                        <div class="grid grid-cols-2 p-1 bg-slate-100 rounded-2xl gap-1">
+                            <button type="button" id="modeUnitBtn" onclick="setCostMode('unit')" class="py-2 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-sm transition">
+                                Per Satuan (Pcs)
+                            </button>
+                            <button type="button" id="modeBoxBtn" onclick="setCostMode('box')" class="py-2 text-xs font-semibold rounded-xl text-slate-500 hover:text-slate-700 transition">
+                                Per Dus / Kardus
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Panel Input Per Dus (Muncul saat mode 'box' aktif) -->
+                    <div id="boxInputSection" class="hidden bg-emerald-50/60 border border-emerald-100 rounded-2xl p-3.5 space-y-3">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-emerald-800 mb-1">Harga 1 Dus (Rp)</label>
+                                <input 
+                                    type="number" 
+                                    id="inputBoxPrice" 
+                                    min="0"
+                                    oninput="calculateBoxToUnit()"
+                                    placeholder="Contoh: 120000"
+                                    class="w-full px-3.5 py-2.5 bg-white border border-emerald-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
+                                >
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-emerald-800 mb-1">Isi per Dus (Pcs)</label>
+                                <input 
+                                    type="number" 
+                                    id="inputBoxQty" 
+                                    min="1"
+                                    oninput="calculateBoxToUnit()"
+                                    placeholder="Contoh: 40"
+                                    class="w-full px-3.5 py-2.5 bg-white border border-emerald-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition"
+                                >
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between text-xs bg-white/80 px-3 py-2 rounded-xl border border-emerald-100">
+                            <span class="text-slate-500 font-medium">Modal per pcs (otomatis):</span>
+                            <span id="boxUnitCalcText" class="font-extrabold text-emerald-700">Rp 0 / pcs</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label id="costInputLabel" class="block text-xs font-semibold text-slate-600 mb-1.5">Harga Modal / Pcs (Rp)</label>
+                            <input 
+                                type="number" 
+                                id="inputCost" 
+                                required 
+                                min="0"
+                                oninput="calculateProfitPreview()"
+                                placeholder="0"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 focus:bg-white transition"
+                            >
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1.5">Harga Jual / Pcs (Rp)</label>
+                            <input 
+                                type="number" 
+                                id="inputPrice" 
+                                required 
+                                min="0"
+                                oninput="calculateProfitPreview()"
+                                placeholder="0"
+                                class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 focus:bg-white transition"
+                            >
+                        </div>
+                    </div>
+
+                    <!-- Kalkulator Untung Real-time -->
+                    <div id="profitPreviewBox" class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex items-center justify-between">
+                        <div>
+                            <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Estimasi Untung</p>
+                            <p id="previewProfitRp" class="text-base font-extrabold text-slate-800 mt-0.5">Rp 0</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Margin</p>
+                            <span id="previewMarginBadge" class="inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700">0%</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="submitBtn" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-2xl shadow-float transition active:scale-[0.98]">
+                        Simpan Barang
+                    </button>
+                </form>
+            </section>
+
+        </main>
+
+        <!-- Bottom Navigation (Ramah Jari / Mobile Friendly) -->
+        <nav class="fixed bottom-0 left-0 right-0 z-30 flex justify-center pointer-events-none">
+            <div class="w-full max-w-md bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-6 py-2.5 flex items-center justify-around pointer-events-auto shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.05)]">
+                
+                <button onclick="switchTab('scan')" id="nav-scan" class="flex flex-col items-center gap-1 py-1 px-4 rounded-2xl text-emerald-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 5v14M7 5v14M10 5v14M14 5v14M17 5v14M21 5v14" />
+                    </svg>
+                    <span class="text-[11px] font-bold">Scan</span>
+                </button>
+
+                <button onclick="switchTab('list')" id="nav-list" class="flex flex-col items-center gap-1 py-1 px-4 rounded-2xl text-slate-400 hover:text-slate-600 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                    </svg>
+                    <span class="text-[11px] font-semibold">Daftar Barang</span>
+                </button>
+
+                <button onclick="openAddTab()" id="nav-form" class="flex flex-col items-center gap-1 py-1 px-4 rounded-2xl text-slate-400 hover:text-slate-600 transition">
+                    <div class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                    </div>
+                    <span class="text-[11px] font-semibold">Tambah</span>
+                </button>
+
+            </div>
+        </nav>
+
+    </div>
+
+    <!-- ================= MODAL HASIL CEK HARGA ================= -->
+    <div id="resultModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] p-6 shadow-2xl fade-in relative">
+            
+            <!-- Handle kecil untuk mobile -->
+            <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-5 sm:hidden"></div>
+
+            <!-- Tombol Tutup -->
+            <button onclick="closeResultModal()" class="absolute top-5 right-5 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+
+            <!-- Konten saat Barang DITEMUKAN -->
+            <div id="foundContent" class="space-y-5">
+                <div>
+                    <span id="resBarcode" class="inline-block px-2.5 py-1 bg-slate-100 text-slate-600 rounded-lg font-mono text-xs font-semibold mb-2"></span>
+                    <h3 id="resName" class="text-xl font-extrabold text-slate-900 leading-snug pr-8"></h3>
+                </div>
+
+                <!-- Harga Jual Besar & Tegas -->
+                <div class="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 rounded-3xl p-5 text-center">
+                    <p class="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-1">Harga Jual</p>
+                    <p id="resPrice" class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight"></p>
+                </div>
+
+                <!-- Harga Modal & Untung (Default Tersembunyi / Blur) -->
+                <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Info Modal & Untung</span>
+                        <button onclick="togglePrivacy()" class="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-sm active:scale-95 transition">
+                            <svg id="eyeOpenIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            <svg id="eyeClosedIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                            </svg>
+                            <span id="privacyText">Lihat</span>
+                        </button>
+                    </div>
+                    <div id="secretInfo" class="privacy-blur grid grid-cols-3 gap-2 text-center">
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-100">
+                            <p class="text-[10px] text-slate-400 font-semibold">Modal / Pcs</p>
+                            <p id="resCost" class="text-xs font-bold text-slate-800 mt-0.5"></p>
+                            <p id="resBoxInfo" class="hidden text-[9px] font-medium text-emerald-600 mt-0.5 leading-tight"></p>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-100">
+                            <p class="text-[10px] text-slate-400 font-semibold">Untung</p>
+                            <p id="resProfit" class="text-xs font-bold text-emerald-600 mt-0.5"></p>
+                        </div>
+                        <div class="bg-white p-2.5 rounded-xl border border-slate-100">
+                            <p class="text-[10px] text-slate-400 font-semibold">Margin</p>
+                            <p id="resMargin" class="text-xs font-bold text-blue-600 mt-0.5"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi -->
+                <div class="flex gap-2.5 pt-1">
+                    <button onclick="editCurrentResult()" class="flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-2xl transition active:scale-[0.98]">
+                        Edit Harga
+                    </button>
+                    <button onclick="closeResultModal()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-2xl transition active:scale-[0.98]">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+
+            <!-- Konten saat Barang BELUM TERDAFTAR -->
+            <div id="notFoundContent" class="hidden text-center space-y-4 py-3">
+                <div class="w-16 h-16 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mx-auto">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Barang Belum Terdaftar</h3>
+                    <p class="text-sm text-slate-500 mt-1">Kode barcode <span id="missingBarcodeText" class="font-mono font-bold text-slate-800"></span> belum ada di data toko.</p>
+                </div>
+                <div class="flex gap-2.5 pt-2">
+                    <button onclick="addFromMissingBarcode()" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-2xl transition active:scale-[0.98]">
+                        + Tambah Barang Ini
+                    </button>
+                    <button onclick="closeResultModal()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-2xl transition active:scale-[0.98]">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL KONFIRMASI HAPUS ================= -->
+    <div id="deleteModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-xs rounded-3xl p-6 shadow-2xl fade-in text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+            </div>
+            <div>
+                <h3 class="font-extrabold text-base text-slate-900">Hapus Barang?</h3>
+                <p id="deleteItemName" class="text-xs text-slate-500 mt-1"></p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeDeleteModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition">
+                    Batal
+                </button>
+                <button onclick="confirmDelete()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition">
+                    Hapus
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL SCAN BARCODE UNTUK FORM ================= -->
+    <div id="formScannerModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] p-5 shadow-2xl fade-in relative space-y-4">
+            <div class="w-12 h-1.5 bg-slate-200 rounded-full mx-auto sm:hidden"></div>
+            
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-extrabold text-base text-slate-900">Scan Barcode Barang</h3>
+                    <p class="text-xs text-slate-500">Arahkan kamera ke barcode kemasan</p>
+                </div>
+                <button type="button" onclick="closeFormScanner()" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-2xl overflow-hidden flex items-center justify-center">
+                <div id="formReader" class="w-full h-full"></div>
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div class="w-4/5 h-1/2 border-2 border-emerald-400/70 rounded-xl relative">
+                        <div class="scan-line absolute left-2 right-2 h-0.5 bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.9)]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" onclick="closeFormScanner()" class="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-2xl transition active:scale-[0.98]">
+                Batal / Kembali ke Form
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= TOAST NOTIFIKASI ================= -->
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-full shadow-lg flex items-center gap-2 transition-all">
+        <span id="toastText"></span>
+    </div>
+
+    <script>
+        // ================= INISIALISASI DATA =================
+        const STORAGE_KEY = 'cek_harga_toko_data_v1';
+        
+        // Data contoh (dummy) awal agar aplikasi langsung bisa dicoba
+        const defaultProducts = [
+            { barcode: '8998866200304', name: 'Indomie Goreng Original', cost: 2800, price: 3500, hargaDus: 112000, isiPerDus: 40 },
+            { barcode: '8886008101053', name: 'Aqua Botol 600ml', cost: 2500, price: 4000, hargaDus: 60000, isiPerDus: 24 },
+            { barcode: '8996001301012', name: 'Teh Pucuk Harum 350ml', cost: 2900, price: 4000, hargaDus: null, isiPerDus: null },
+            { barcode: '8992761136017', name: 'Pocari Sweat 500ml', cost: 5800, price: 7500, hargaDus: null, isiPerDus: null },
+            { barcode: '8999999112345', name: 'Kopi Kapal Api Special Mix', cost: 1300, price: 2000, hargaDus: null, isiPerDus: null }
+        ];
+
+        let products = [];
+        let html5QrCode = null;
+        let isScanning = false;
+        let formQrCode = null;
+        let isFormScanning = false;
+        let bannerBarcode = null;
+        let soundEnabled = true;
+        let currentResultBarcode = null;
+        let editingBarcode = null;
+        let deleteTargetBarcode = null;
+        let isSecretVisible = false;
+        let currentCostMode = 'unit'; // 'unit' atau 'box'
+
+        // Muat data dari localStorage
+        function loadProducts() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    products = JSON.parse(saved);
+                } catch (e) {
+                    products = [...defaultProducts];
+                }
+            } else {
+                products = [...defaultProducts];
+                saveToStorage();
+            }
+            updateHeaderCount();
+            renderProductList();
+        }
+
+        function saveToStorage() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+            updateHeaderCount();
+        }
+
+        function updateHeaderCount() {
+            document.getElementById('headerCount').textContent = `${products.length} barang tersimpan`;
+        }
+
+        // Format Rupiah
+        function formatRp(num) {
+            return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+        }
+
+        // Hitung Untung & Margin (%)
+        function getProfitStats(cost, price) {
+            const profit = price - cost;
+            const margin = price > 0 ? ((profit / price) * 100) : 0;
+            return { profit, margin };
+        }
+
+        // ================= EFEK SUARA BEEP (Web Audio API) =================
+        function playBeep() {
+            if (!soundEnabled) return;
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(1046.5, audioCtx.currentTime); // Nada C6 jernih
+                gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.14);
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.15);
+            } catch (e) {
+                console.warn('Audio context tidak didukung:', e);
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('soundOnIcon').classList.toggle('hidden', !soundEnabled);
+            document.getElementById('soundOffIcon').classList.toggle('hidden', soundEnabled);
+            showToast(soundEnabled ? 'Suara beep aktif' : 'Suara beep dimatikan');
+        }
+
+        // ================= TOAST NOTIFICATION =================
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2400);
+        }
+
+        // ================= NAVIGASI TAB =================
+        function switchTab(tab) {
+            ['scan', 'list', 'form'].forEach(id => {
+                document.getElementById(`tab-${id}`).classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${id}`);
+                navBtn.classList.remove('text-emerald-600');
+                navBtn.classList.add('text-slate-400');
+                navBtn.querySelector('span').classList.remove('font-bold');
+                navBtn.querySelector('span').classList.add('font-semibold');
+            });
+
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-${tab}`);
+            activeBtn.classList.add('text-emerald-600');
+            activeBtn.classList.remove('text-slate-400');
+            activeBtn.querySelector('span').classList.add('font-bold');
+            activeBtn.querySelector('span').classList.remove('font-semibold');
+
+            if (tab !== 'scan' && isScanning) {
+                stopScanner();
+            }
+            if (tab !== 'form' && isFormScanning) {
+                closeFormScanner();
+            }
+            if (tab === 'list') {
+                renderProductList();
+            }
+        }
+
+        function openAddTab() {
+            resetForm();
+            switchTab('form');
+        }
+
+        // ================= SCANNER KAMERA (html5-qrcode) =================
+        async function startScanner() {
+            if (isScanning) return;
+
+            const startBtn = document.getElementById('startScanBtn');
+            const stopBtn = document.getElementById('stopScanBtn');
+            const placeholder = document.getElementById('cameraPlaceholder');
+            const overlay = document.getElementById('scanOverlay');
+
+            try {
+                if (!html5QrCode) {
+                    html5QrCode = new Html5Qrcode("reader");
+                }
+
+                placeholder.classList.add('hidden');
+                startBtn.classList.add('hidden');
+                stopBtn.classList.remove('hidden');
+                overlay.classList.remove('hidden');
+
+                const config = {
+                    fps: 10,
+                    qrbox: { width: 250, height: 140 },
+                    aspectRatio: 1.3333
+                };
+
+                await html5QrCode.start(
+                    { facingMode: "environment" },
+                    config,
+                    onScanSuccess,
+                    () => {} // Abaikan error per frame
+                );
+                isScanning = true;
+            } catch (err) {
+                console.error("Gagal memulai kamera:", err);
+                placeholder.classList.remove('hidden');
+                startBtn.classList.remove('hidden');
+                stopBtn.classList.add('hidden');
+                overlay.classList.add('hidden');
+                showToast('Gagal mengakses kamera. Pastikan izin diberikan.');
+            }
+        }
+
+        async function stopScanner() {
+            if (!html5QrCode || !isScanning) return;
+            try {
+                await html5QrCode.stop();
+                isScanning = false;
+            } catch (err) {
+                console.warn('Error saat menghentikan kamera:', err);
+            }
+            document.getElementById('cameraPlaceholder').classList.remove('hidden');
+            document.getElementById('startScanBtn').classList.remove('hidden');
+            document.getElementById('stopScanBtn').classList.add('hidden');
+            document.getElementById('scanOverlay').classList.add('hidden');
+        }
+
+        function onScanSuccess(decodedText) {
+            playBeep();
+            // Beri jeda sejenak agar tidak scan berulang-ulang saat modal terbuka
+            if (isScanning) {
+                stopScanner();
+            }
+            lookupBarcode(decodedText.trim());
+        }
+
+        // ================= SCANNER KHUSUS FORM TAMBAH / EDIT =================
+        async function openFormScanner() {
+            if (isScanning) {
+                await stopScanner();
+            }
+            const modal = document.getElementById('formScannerModal');
+            modal.classList.remove('hidden');
+
+            try {
+                if (!formQrCode) {
+                    formQrCode = new Html5Qrcode("formReader");
+                }
+                const config = {
+                    fps: 10,
+                    qrbox: { width: 250, height: 140 },
+                    aspectRatio: 1.3333
+                };
+                await formQrCode.start(
+                    { facingMode: "environment" },
+                    config,
+                    onFormScanSuccess,
+                    () => {}
+                );
+                isFormScanning = true;
+            } catch (err) {
+                console.error("Gagal memulai kamera form:", err);
+                modal.classList.add('hidden');
+                showToast('Gagal mengakses kamera. Pastikan izin diberikan.');
+            }
+        }
+
+        async function closeFormScanner() {
+            if (formQrCode && isFormScanning) {
+                try {
+                    await formQrCode.stop();
+                } catch (err) {
+                    console.warn('Error saat menghentikan kamera form:', err);
+                }
+                isFormScanning = false;
+            }
+            document.getElementById('formScannerModal').classList.add('hidden');
+        }
+
+        async function onFormScanSuccess(decodedText) {
+            playBeep();
+            const code = decodedText.trim();
+            await closeFormScanner();
+
+            document.getElementById('inputBarcode').value = code;
+
+            const existing = products.find(p => p.barcode === code);
+            const banner = document.getElementById('existingBarcodeBanner');
+            if (existing) {
+                bannerBarcode = code;
+                document.getElementById('existingBannerName').textContent = existing.name;
+                banner.classList.remove('hidden');
+                showToast('Barcode sudah ada di data toko');
+            } else {
+                bannerBarcode = null;
+                banner.classList.add('hidden');
+                showToast('Barcode berhasil dipindai!');
+                setTimeout(() => document.getElementById('inputName').focus(), 150);
+            }
+        }
+
+        function loadExistingFromBanner() {
+            if (!bannerBarcode) return;
+            document.getElementById('existingBarcodeBanner').classList.add('hidden');
+            startEdit(bannerBarcode);
+            bannerBarcode = null;
+        }
+
+        // ================= PENCARIAN MANUAL & SARAN CEPAT =================
+        const manualInput = document.getElementById('manualSearchInput');
+        const suggestionsBox = document.getElementById('searchSuggestions');
+
+        manualInput.addEventListener('input', (e) => {
+            const q = e.target.value.trim().toLowerCase();
+            if (!q) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+            const matches = products.filter(p => 
+                p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q)
+            ).slice(0, 6);
+
+            if (matches.length === 0) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+
+            suggestionsBox.innerHTML = matches.map(p => `
+                <button onclick="selectSuggestion('${p.barcode}')" class="w-full text-left px-4 py-3 hover:bg-slate-50 flex items-center justify-between transition">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-800">${p.name}</p>
+                        <p class="text-[11px] font-mono text-slate-400">${p.barcode}</p>
+                    </div>
+                    <span class="text-sm font-bold text-emerald-600">${formatRp(p.price)}</span>
+                </button>
+            `).join('');
+            suggestionsBox.classList.remove('hidden');
+        });
+
+        manualInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                suggestionsBox.classList.add('hidden');
+                handleManualLookup();
+            }
+        });
+
+        function selectSuggestion(barcode) {
+            suggestionsBox.classList.add('hidden');
+            manualInput.value = '';
+            lookupBarcode(barcode);
+        }
+
+        function handleManualLookup() {
+            const q = manualInput.value.trim();
+            if (!q) {
+                showToast('Masukkan nama barang atau kode barcode');
+                return;
+            }
+            suggestionsBox.classList.add('hidden');
+            // Cek exact barcode dulu, lalu nama
+            let found = products.find(p => p.barcode === q);
+            if (!found) {
+                found = products.find(p => p.name.toLowerCase().includes(q.toLowerCase()));
+            }
+            if (found) {
+                lookupBarcode(found.barcode);
+            } else {
+                lookupBarcode(q);
+            }
+        }
+
+        function quickDemo(barcode) {
+            playBeep();
+            lookupBarcode(barcode);
+        }
+
+        // ================= TAMPILKAN HASIL CEK HARGA =================
+        function lookupBarcode(code) {
+            currentResultBarcode = code;
+            const item = products.find(p => p.barcode === code);
+            const modal = document.getElementById('resultModal');
+            const foundBox = document.getElementById('foundContent');
+            const notFoundBox = document.getElementById('notFoundContent');
+
+            // Reset privacy blur setiap kali modal dibuka
+            isSecretVisible = false;
+            updatePrivacyUI();
+
+            if (item) {
+                const { profit, margin } = getProfitStats(item.cost, item.price);
+                document.getElementById('resBarcode').textContent = item.barcode;
+                document.getElementById('resName').textContent = item.name;
+                document.getElementById('resPrice').textContent = formatRp(item.price);
+                document.getElementById('resCost').textContent = formatRp(item.cost);
+                document.getElementById('resProfit').textContent = formatRp(profit);
+                document.getElementById('resMargin').textContent = margin.toFixed(1) + '%';
+
+                const boxInfoEl = document.getElementById('resBoxInfo');
+                if (item.hargaDus && item.isiPerDus) {
+                    boxInfoEl.textContent = `${formatRp(item.hargaDus)} / ${item.isiPerDus} pcs`;
+                    boxInfoEl.classList.remove('hidden');
+                } else {
+                    boxInfoEl.textContent = '';
+                    boxInfoEl.classList.add('hidden');
+                }
+
+                foundBox.classList.remove('hidden');
+                notFoundBox.classList.add('hidden');
+            } else {
+                document.getElementById('missingBarcodeText').textContent = code;
+                foundBox.classList.add('hidden');
+                notFoundBox.classList.remove('hidden');
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeResultModal() {
+            document.getElementById('resultModal').classList.add('hidden');
+        }
+
+        function togglePrivacy() {
+            isSecretVisible = !isSecretVisible;
+            updatePrivacyUI();
+        }
+
+        function updatePrivacyUI() {
+            const secretInfo = document.getElementById('secretInfo');
+            const eyeOpen = document.getElementById('eyeOpenIcon');
+            const eyeClosed = document.getElementById('eyeClosedIcon');
+            const text = document.getElementById('privacyText');
+
+            if (isSecretVisible) {
+                secretInfo.classList.remove('privacy-blur');
+                secretInfo.classList.add('privacy-clear');
+                eyeOpen.classList.add('hidden');
+                eyeClosed.classList.remove('hidden');
+                text.textContent = 'Sembunyikan';
+            } else {
+                secretInfo.classList.add('privacy-blur');
+                secretInfo.classList.remove('privacy-clear');
+                eyeOpen.classList.remove('hidden');
+                eyeClosed.classList.add('hidden');
+                text.textContent = 'Lihat';
+            }
+        }
+
+        function editCurrentResult() {
+            closeResultModal();
+            startEdit(currentResultBarcode);
+        }
+
+        function addFromMissingBarcode() {
+            closeResultModal();
+            resetForm();
+            document.getElementById('inputBarcode').value = currentResultBarcode;
+            switchTab('form');
+            setTimeout(() => document.getElementById('inputName').focus(), 200);
+        }
+
+        // ================= INPUT & EDIT BARANG =================
+        function setCostMode(mode) {
+            currentCostMode = mode;
+            const unitBtn = document.getElementById('modeUnitBtn');
+            const boxBtn = document.getElementById('modeBoxBtn');
+            const boxSection = document.getElementById('boxInputSection');
+            const costInput = document.getElementById('inputCost');
+
+            if (mode === 'box') {
+                boxBtn.className = 'py-2 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-sm transition';
+                unitBtn.className = 'py-2 text-xs font-semibold rounded-xl text-slate-500 hover:text-slate-700 transition';
+                boxSection.classList.remove('hidden');
+                costInput.readOnly = true;
+                costInput.classList.add('bg-slate-100', 'text-slate-500');
+                costInput.classList.remove('bg-slate-50');
+                calculateBoxToUnit();
+            } else {
+                unitBtn.className = 'py-2 text-xs font-bold rounded-xl bg-white text-emerald-700 shadow-sm transition';
+                boxBtn.className = 'py-2 text-xs font-semibold rounded-xl text-slate-500 hover:text-slate-700 transition';
+                boxSection.classList.add('hidden');
+                costInput.readOnly = false;
+                costInput.classList.remove('bg-slate-100', 'text-slate-500');
+                costInput.classList.add('bg-slate-50');
+                calculateProfitPreview();
+            }
+        }
+
+        function calculateBoxToUnit() {
+            const boxPrice = parseFloat(document.getElementById('inputBoxPrice').value) || 0;
+            const boxQty = parseFloat(document.getElementById('inputBoxQty').value) || 0;
+            const calcText = document.getElementById('boxUnitCalcText');
+            const costInput = document.getElementById('inputCost');
+
+            if (boxPrice > 0 && boxQty > 0) {
+                const unitCost = Math.round(boxPrice / boxQty);
+                costInput.value = unitCost;
+                calcText.textContent = `${formatRp(unitCost)} / pcs`;
+            } else {
+                costInput.value = 0;
+                calcText.textContent = 'Rp 0 / pcs';
+            }
+            calculateProfitPreview();
+        }
+
+        function calculateProfitPreview() {
+            const cost = parseFloat(document.getElementById('inputCost').value) || 0;
+            const price = parseFloat(document.getElementById('inputPrice').value) || 0;
+            const { profit, margin } = getProfitStats(cost, price);
+
+            const profitEl = document.getElementById('previewProfitRp');
+            const badgeEl = document.getElementById('previewMarginBadge');
+
+            profitEl.textContent = formatRp(profit);
+            badgeEl.textContent = margin.toFixed(1) + '%';
+
+            if (profit > 0) {
+                profitEl.className = 'text-base font-extrabold text-emerald-600 mt-0.5';
+                badgeEl.className = 'inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700';
+            } else if (profit < 0) {
+                profitEl.className = 'text-base font-extrabold text-rose-600 mt-0.5';
+                badgeEl.className = 'inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700';
+            } else {
+                profitEl.className = 'text-base font-extrabold text-slate-800 mt-0.5';
+                badgeEl.className = 'inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-200 text-slate-700';
+            }
+        }
+
+        function generateRandomBarcode() {
+            const code = '200' + Math.floor(1000000000 + Math.random() * 9000000000).toString();
+            document.getElementById('inputBarcode').value = code;
+        }
+
+        function saveProduct(e) {
+            e.preventDefault();
+            const barcode = document.getElementById('inputBarcode').value.trim();
+            const name = document.getElementById('inputName').value.trim();
+            const cost = parseFloat(document.getElementById('inputCost').value) || 0;
+            const price = parseFloat(document.getElementById('inputPrice').value) || 0;
+
+            let hargaDus = null;
+            let isiPerDus = null;
+            if (currentCostMode === 'box') {
+                const bp = parseFloat(document.getElementById('inputBoxPrice').value) || 0;
+                const bq = parseFloat(document.getElementById('inputBoxQty').value) || 0;
+                if (bp > 0 && bq > 0) {
+                    hargaDus = bp;
+                    isiPerDus = bq;
+                }
+            }
+
+            if (!barcode || !name) return;
+
+            const newItem = { barcode, name, cost, price, hargaDus, isiPerDus };
+
+            if (editingBarcode) {
+                // Update data lama
+                const idx = products.findIndex(p => p.barcode === editingBarcode);
+                if (idx !== -1) {
+                    products[idx] = newItem;
+                    showToast('Data barang berhasil diperbarui!');
+                }
+            } else {
+                // Cek jika barcode sudah ada
+                const existingIdx = products.findIndex(p => p.barcode === barcode);
+                if (existingIdx !== -1) {
+                    products[existingIdx] = newItem;
+                    showToast('Barcode sudah ada, harga diperbarui!');
+                } else {
+                    products.unshift(newItem);
+                    showToast('Barang baru berhasil ditambahkan!');
+                }
+            }
+
+            saveToStorage();
+            resetForm();
+            switchTab('list');
+        }
+
+        function startEdit(barcode) {
+            const item = products.find(p => p.barcode === barcode);
+            if (!item) return;
+
+            editingBarcode = barcode;
+            document.getElementById('formTitle').textContent = 'Edit Barang';
+            document.getElementById('submitBtn').textContent = 'Simpan Perubahan';
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+            document.getElementById('inputBarcode').value = item.barcode;
+            document.getElementById('inputName').value = item.name;
+            document.getElementById('inputCost').value = item.cost;
+            document.getElementById('inputPrice').value = item.price;
+
+            if (item.hargaDus && item.isiPerDus) {
+                document.getElementById('inputBoxPrice').value = item.hargaDus;
+                document.getElementById('inputBoxQty').value = item.isiPerDus;
+                setCostMode('box');
+            } else {
+                document.getElementById('inputBoxPrice').value = '';
+                document.getElementById('inputBoxQty').value = '';
+                setCostMode('unit');
+            }
+
+            calculateProfitPreview();
+            switchTab('form');
+        }
+
+        function resetForm() {
+            editingBarcode = null;
+            bannerBarcode = null;
+            document.getElementById('existingBarcodeBanner').classList.add('hidden');
+            document.getElementById('productForm').reset();
+            document.getElementById('inputBoxPrice').value = '';
+            document.getElementById('inputBoxQty').value = '';
+            setCostMode('unit');
+            document.getElementById('formTitle').textContent = 'Tambah Barang Baru';
+            document.getElementById('submitBtn').textContent = 'Simpan Barang';
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            calculateProfitPreview();
+        }
+
+        // ================= DAFTAR BARANG & HAPUS =================
+        function renderProductList() {
+            const container = document.getElementById('productListContainer');
+            const query = (document.getElementById('listSearchInput').value || '').toLowerCase().trim();
+
+            const filtered = products.filter(p => 
+                p.name.toLowerCase().includes(query) || p.barcode.toLowerCase().includes(query)
+            );
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 bg-white rounded-3xl border border-slate-100">
+                        <p class="text-sm font-semibold text-slate-400">Tidak ada barang ditemukan</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(p => {
+                const { profit, margin } = getProfitStats(p.cost, p.price);
+                return `
+                    <div class="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1 cursor-pointer" onclick="lookupBarcode('${p.barcode}')">
+                            <p class="text-sm font-bold text-slate-900 truncate">${p.name}</p>
+                            <p class="text-[11px] font-mono text-slate-400 mt-0.5">${p.barcode}</p>
+                            <div class="flex items-center gap-2 mt-1.5">
+                                <span class="text-sm font-extrabold text-emerald-600">${formatRp(p.price)}</span>
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Untung ${margin.toFixed(0)}%</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="startEdit('${p.barcode}')" class="p-2 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-500 hover:text-emerald-600 transition" title="Edit">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                            </button>
+                            <button onclick="askDelete('${p.barcode}')" class="p-2 rounded-xl bg-slate-50 hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition" title="Hapus">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function askDelete(barcode) {
+            const item = products.find(p => p.barcode === barcode);
+            if (!item) return;
+            deleteTargetBarcode = barcode;
+            document.getElementById('deleteItemName').textContent = `"${item.name}" akan dihapus dari daftar.`;
+            document.getElementById('deleteModal').classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').classList.add('hidden');
+            deleteTargetBarcode = null;
+        }
+
+        function confirmDelete() {
+            if (!deleteTargetBarcode) return;
+            products = products.filter(p => p.barcode !== deleteTargetBarcode);
+            saveToStorage();
+            renderProductList();
+            closeDeleteModal();
+            showToast('Barang berhasil dihapus');
+        }
+
+        // ================= BACKUP (EXPORT CSV) & RESTORE (IMPORT CSV) =================
+        function exportCSV() {
+            if (products.length === 0) {
+                showToast('Belum ada data untuk dibackup');
+                return;
+            }
+            let csv = 'barcode,nama_barang,harga_modal,harga_jual,harga_dus,isi_per_dus\n';
+            products.forEach(p => {
+                const safeName = `"${p.name.replace(/"/g, '""')}"`;
+                const hDus = p.hargaDus ? p.hargaDus : '';
+                const iDus = p.isiPerDus ? p.isiPerDus : '';
+                csv += `${p.barcode},${safeName},${p.cost},${p.price},${hDus},${iDus}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_harga_toko_${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup CSV berhasil diunduh');
+        }
+
+        function importCSV(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+                let addedCount = 0;
+
+                // Lewati baris header jika ada
+                const startIdx = lines[0].toLowerCase().includes('barcode') ? 1 : 0;
+
+                for (let i = startIdx; i < lines.length; i++) {
+                    // Parsing CSV sederhana mendukung tanda kutip dan kolom kosong
+                    const matches = lines[i].match(/(".*?"|[^",]*)(?=\s*,|\s*$)/g);
+                    if (!matches || matches.length < 4) continue;
+
+                    const barcode = matches[0].replace(/^"|"$/g, '').trim();
+                    const name = matches[1].replace(/^"|"$/g, '').replace(/""/g, '"').trim();
+                    const cost = parseFloat(matches[2]) || 0;
+                    const price = parseFloat(matches[3]) || 0;
+                    const hargaDus = matches[4] && matches[4].trim() !== '' ? (parseFloat(matches[4]) || null) : null;
+                    const isiPerDus = matches[5] && matches[5].trim() !== '' ? (parseFloat(matches[5]) || null) : null;
+
+                    if (!barcode || !name) continue;
+
+                    const newItem = { barcode, name, cost, price, hargaDus, isiPerDus };
+                    const existingIdx = products.findIndex(p => p.barcode === barcode);
+                    if (existingIdx !== -1) {
+                        products[existingIdx] = newItem;
+                    } else {
+                        products.push(newItem);
+                    }
+                    addedCount++;
+                }
+
+                saveToStorage();
+                renderProductList();
+                showToast(`${addedCount} data barang berhasil di-restore!`);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // Inisialisasi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', loadProducts);
+
+        // Registrasi Service Worker untuk Mode Offline (PWA)
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(() => console.log('Mode Offline Aktif!'))
+                    .catch((err) => console.log('Gagal daftar SW:', err));
+            });
+        }
+    </script>
+</body>
+</html>
